@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yemen Conflict & Health Monitoring Dashboard</title>
+    
+    <!-- Chart.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+    
+    <!-- Leaflet for maps -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    
+    <!-- SheetJS for Excel parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #f5f7fa;
+            color: #2c3e50;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1920px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* File Upload Modal */
+        .upload-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+        }
+
+        .upload-modal.hidden {
+            display: none;
+        }
+
+        .upload-box {
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            text-align: center;
+            max-width: 500px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+
+        .upload-box h2 {
+            color: #1e3c72;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+        }
+
+        .upload-box p {
+            color: #666;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            margin-bottom: 20px;
+        }
+
+        .file-input-wrapper input[type=file] {
+            position: absolute;
+            left: -9999px;
+        }
+
+        .file-input-label {
+            display: inline-block;
+            padding: 15px 40px;
+            background: #2a5298;
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 1.1em;
+            transition: all 0.3s;
+        }
+
+        .file-input-label:hover {
+            background: #1e3c72;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .file-name {
+            margin-top: 15px;
+            color: #27ae60;
+            font-weight: 600;
+        }
+
+        /* Header */
+        header {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        header h1 {
+            font-size: 2em;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .kpi-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .kpi-card {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .kpi-label {
+            font-size: 0.9em;
+            opacity: 0.9;
+            margin-bottom: 5px;
+        }
+
+        .kpi-value {
+            font-size: 2.2em;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        /* Filters */
+        .filters {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+        }
+
+        .filters h2 {
+            margin-bottom: 20px;
+            color: #1e3c72;
+            font-size: 1.3em;
+        }
+
+        .filter-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 15px;
+        }
+
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .filter-group label {
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #34495e;
+            font-size: 0.9em;
+        }
+
+        .filter-group select,
+        .filter-group input {
+            padding: 10px;
+            border: 2px solid #e0e6ed;
+            border-radius: 6px;
+            font-size: 0.95em;
+            transition: border-color 0.3s;
+        }
+
+        .filter-group select:focus,
+        .filter-group input:focus {
+            outline: none;
+            border-color: #2a5298;
+        }
+
+        .filter-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.95em;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #2a5298;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #1e3c72;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+
+        .btn-secondary {
+            background: #95a5a6;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #7f8c8d;
+        }
+
+        .btn-export {
+            background: #27ae60;
+            color: white;
+        }
+
+        .btn-export:hover {
+            background: #229954;
+        }
+
+        /* Section */
+        .section {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+        }
+
+        .section h2 {
+            color: #1e3c72;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+            border-bottom: 3px solid #2a5298;
+            padding-bottom: 10px;
+        }
+
+        .section h3 {
+            color: #34495e;
+            margin: 25px 0 15px 0;
+            font-size: 1.2em;
+        }
+
+        /* Chart Container */
+        .chart-container {
+            position: relative;
+            margin: 20px 0;
+            padding: 20px;
+            background: #fafbfc;
+            border-radius: 8px;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 400px;
+        }
+
+        .chart-controls {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        /* Table */
+        .table-container {
+            overflow-x: auto;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+
+        thead {
+            background: #2a5298;
+            color: white;
+        }
+
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid #e0e6ed;
+        }
+
+        th {
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.85em;
+            letter-spacing: 0.5px;
+        }
+
+        tbody tr:hover {
+            background: #f8f9fa;
+        }
+
+        tbody tr:nth-child(even) {
+            background: #fafbfc;
+        }
+
+        td {
+            font-size: 0.9em;
+        }
+
+        /* Map */
+        #map {
+            height: 600px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        /* Loading */
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+            font-size: 1.2em;
+            color: #7f8c8d;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #2a5298;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-right: 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            
+            header h1 {
+                font-size: 1.5em;
+            }
+            
+            .kpi-value {
+                font-size: 1.8em;
+            }
+            
+            .filter-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .chart-wrapper {
+                height: 300px;
+            }
+        }
+
+        .data-info {
+            background: rgba(255,255,255,0.1);
+            padding: 10px 15px;
+            border-radius: 6px;
+            font-size: 0.9em;
+            margin-top: 15px;
+        }
+
+        .dashboard-content {
+            display: none;
+        }
+
+        .dashboard-content.loaded {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <!-- File Upload Modal -->
+    <div class="upload-modal" id="uploadModal">
+        <div class="upload-box">
+            <h2>📊 Yemen Conflict Dashboard</h2>
+            <p>Please upload the ACLED data Excel file to begin.<br>
+            <small>Expected file: ACLED Data_20251007.xlsx</small></p>
+            <div class="file-input-wrapper">
+                <input type="file" id="fileInput" accept=".xlsx,.xls" />
+                <label for="fileInput" class="file-input-label">
+                    📁 Choose File
+                </label>
+            </div>
+            <div class="file-name" id="fileName"></div>
+            <div class="loading" id="loadingIndicator" style="display: none;">
+                <div class="spinner"></div>
+                <span>Loading data...</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="container dashboard-content" id="dashboardContent">
+        <header>
+            <h1>🇾🇪 Yemen Conflict & Health Monitoring Dashboard</h1>
+            <div class="kpi-container">
+                <div class="kpi-card">
+                    <div class="kpi-label">Total Events</div>
+                    <div class="kpi-value" id="kpi-events">-</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Total Fatalities</div>
+                    <div class="kpi-value" id="kpi-fatalities">-</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Fatalities/Event Ratio</div>
+                    <div class="kpi-value" id="kpi-ratio">-</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Health Events</div>
+                    <div class="kpi-value" id="kpi-health">-</div>
+                </div>
+            </div>
+            <div class="data-info" id="data-info">Data loaded successfully</div>
+        </header>
+
+        <div class="filters">
+            <h2>🔍 Filters</h2>
+            <div class="filter-grid">
+                <div class="filter-group">
+                    <label for="filter-admin1">Governorate (Admin1)</label>
+                    <select id="filter-admin1">
+                        <option value="">All Governorates</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="filter-admin2">District (Admin2)</label>
+                    <select id="filter-admin2">
+                        <option value="">All Districts</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="filter-date-from">Date From</label>
+                    <input type="date" id="filter-date-from">
+                </div>
+                <div class="filter-group">
+                    <label for="filter-date-to">Date To</label>
+                    <input type="date" id="filter-date-to">
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button class="btn-primary" onclick="applyFilters()">Apply Filters</button>
+                <button class="btn-secondary" onclick="resetFilters()">Reset</button>
+                <button class="btn-export" onclick="exportFilteredData()">Export CSV</button>
+                <button class="btn-export" onclick="exportAllCharts()">Export All Charts</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>📊 All Events by Governorate</h2>
+            
+            <h3>Summary Table</h3>
+            <div class="table-container">
+                <table id="table-all-events"></table>
+            </div>
+            
+            <h3>Visualization</h3>
+            <div class="chart-container">
+                <div class="chart-controls">
+                    <button class="btn-secondary" onclick="downloadChart('chart-all-events')">Download Chart</button>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="chart-all-events"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>📅 Last Week Events by Governorate</h2>
+            
+            <h3>Summary Table</h3>
+            <div class="table-container">
+                <table id="table-last-week"></table>
+            </div>
+            
+            <h3>Visualization</h3>
+            <div class="chart-container">
+                <div class="chart-controls">
+                    <button class="btn-secondary" onclick="downloadChart('chart-last-week')">Download Chart</button>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="chart-last-week"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>👥 Violence Against Civilians by Governorate</h2>
+            
+            <h3>Summary Table</h3>
+            <div class="table-container">
+                <table id="table-vac"></table>
+            </div>
+            
+            <h3>Visualization</h3>
+            <div class="chart-container">
+                <div class="chart-controls">
+                    <button class="btn-secondary" onclick="downloadChart('chart-vac')">Download Chart</button>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="chart-vac"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>👥 Violence Against Civilians - Last Week</h2>
+            
+            <h3>Summary Table</h3>
+            <div class="table-container">
+                <table id="table-vac-week"></table>
+            </div>
+            
+            <h3>Visualization</h3>
+            <div class="chart-container">
+                <div class="chart-controls">
+                    <button class="btn-secondary" onclick="downloadChart('chart-vac-week')">Download Chart</button>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="chart-vac-week"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>🎯 Events and Fatalities by Event Type</h2>
+            <div class="chart-container">
+                <div class="chart-controls">
+                    <button class="btn-secondary" onclick="downloadChart('chart-event-types')">Download Chart</button>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="chart-event-types"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>✈️ Air/Drone Strikes Over Time</h2>
+            <div class="chart-container">
+                <div class="chart-controls">
+                    <button class="btn-secondary" onclick="downloadChart('chart-airstrikes')">Download Chart</button>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="chart-airstrikes"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>🗺️ Interactive Fatalities Map</h2>
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let allData = [];
+        let filteredData = [];
+        let charts = {};
+        let map;
+
+        // File upload handler
+        document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            document.getElementById('fileName').textContent = `Selected: ${file.name}`;
+            document.getElementById('loadingIndicator').style.display = 'flex';
+
+            try {
+                await loadDataFromFile(file);
+                
+                // Hide modal and show dashboard
+                document.getElementById('uploadModal').classList.add('hidden');
+                document.getElementById('dashboardContent').classList.add('loaded');
+                
+                // Initialize dashboard
+                populateFilters();
+                applyFilters();
+            } catch (error) {
+                console.error('Error loading file:', error);
+                alert('Error loading file: ' + error.message);
+                document.getElementById('loadingIndicator').style.display = 'none';
+            }
+        }
+
+        // Load and parse Excel data from file
+        async function loadDataFromFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                
+                reader.onload = (e) => {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { 
+                            type: 'array',
+                            cellDates: true,
+                            cellNF: true
+                        });
+                        
+                        const sheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[sheetName];
+                        const rawData = XLSX.utils.sheet_to_json(worksheet, { 
+                            raw: false,
+                            defval: null 
+                        });
+                        
+                        // Process and clean data
+                        allData = rawData.map(row => {
+                            let eventDate = null;
+                            if (row.event_date) {
+                                eventDate = new Date(row.event_date);
+                                if (isNaN(eventDate.getTime())) {
+                                    eventDate = null;
+                                }
+                            }
+                            
+                            return {
+                                ...row,
+                                event_date: eventDate,
+                                fatalities: parseInt(row.fatalities) || 0,
+                                latitude: parseFloat(row.latitude) || 0,
+                                longitude: parseFloat(row.longitude) || 0
+                            };
+                        });
+                        
+                        // Filter out invalid dates
+                        allData = allData.filter(row => row.event_date !== null);
+                        
+                        // Update data info
+                        const dates = allData.map(r => r.event_date);
+                        const minDate = new Date(Math.min(...dates));
+                        const maxDate = new Date(Math.max(...dates));
+                        document.getElementById('data-info').textContent = 
+                            `Data loaded: ${allData.length.toLocaleString()} events from ${formatDate(minDate)} to ${formatDate(maxDate)}`;
+                        
+                        resolve();
+                    } catch (error) {
+                        reject(error);
+                    }
+                };
+                
+                reader.onerror = () => reject(new Error('Failed to read file'));
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        // Populate filter dropdowns
+        function populateFilters() {
+            const admin1List = [...new Set(allData.map(r => r.admin1).filter(Boolean))].sort();
+            const admin1Select = document.getElementById('filter-admin1');
+            admin1List.forEach(gov => {
+                const option = document.createElement('option');
+                option.value = gov;
+                option.textContent = gov;
+                admin1Select.appendChild(option);
+            });
+
+            const dates = allData.map(r => r.event_date).filter(Boolean);
+            if (dates.length > 0) {
+                const minDate = new Date(Math.min(...dates));
+                const maxDate = new Date(Math.max(...dates));
+                document.getElementById('filter-date-from').value = formatDate(minDate);
+                document.getElementById('filter-date-to').value = formatDate(maxDate);
+            }
+
+            document.getElementById('filter-admin1').addEventListener('change', updateDistrictFilter);
+            updateDistrictFilter();
+        }
+
+        function updateDistrictFilter() {
+            const selectedGov = document.getElementById('filter-admin1').value;
+            const admin2Select = document.getElementById('filter-admin2');
+            admin2Select.innerHTML = '<option value="">All Districts</option>';
+
+            let districts;
+            if (selectedGov) {
+                districts = [...new Set(allData
+                    .filter(r => r.admin1 === selectedGov)
+                    .map(r => r.admin2)
+                    .filter(Boolean))].sort();
+            } else {
+                districts = [...new Set(allData.map(r => r.admin2).filter(Boolean))].sort();
+            }
+
+            districts.forEach(dist => {
+                const option = document.createElement('option');
+                option.value = dist;
+                option.textContent = dist;
+                admin2Select.appendChild(option);
+            });
+        }
+
+        function applyFilters() {
+            const admin1 = document.getElementById('filter-admin1').value;
+            const admin2 = document.getElementById('filter-admin2').value;
+            const dateFrom = document.getElementById('filter-date-from').value;
+            const dateTo = document.getElementById('filter-date-to').value;
+
+            filteredData = allData.filter(row => {
+                if (admin1 && row.admin1 !== admin1) return false;
+                if (admin2 && row.admin2 !== admin2) return false;
+                if (dateFrom && row.event_date < new Date(dateFrom)) return false;
+                if (dateTo && row.event_date > new Date(dateTo)) return false;
+                return true;
+            });
+
+            updateDashboard();
+        }
+
+        function resetFilters() {
+            document.getElementById('filter-admin1').value = '';
+            document.getElementById('filter-admin2').value = '';
+            const dates = allData.map(r => r.event_date).filter(Boolean);
+            if (dates.length > 0) {
+                const minDate = new Date(Math.min(...dates));
+                const maxDate = new Date(Math.max(...dates));
+                document.getElementById('filter-date-from').value = formatDate(minDate);
+                document.getElementById('filter-date-to').value = formatDate(maxDate);
+            }
+            updateDistrictFilter();
+            applyFilters();
+        }
+
+        function updateDashboard() {
+            updateKPIs();
+            updateAllEventsByGovernorate();
+            updateLastWeekByGovernorate();
+            updateVACByGovernorate();
+            updateVACLastWeek();
+            updateEventTypesChart();
+            updateAirstrikesChart();
+            updateMap();
+        }
+
+        function updateKPIs() {
+            const totalEvents = filteredData.length;
+            const totalFatalities = filteredData.reduce((sum, r) => sum + r.fatalities, 0);
+            const ratio = totalEvents > 0 ? (totalFatalities / totalEvents).toFixed(2) : 0;
+            const healthEvents = filteredData.filter(r => r.Health_event === 'YES').length;
+
+            document.getElementById('kpi-events').textContent = totalEvents.toLocaleString();
+            document.getElementById('kpi-fatalities').textContent = totalFatalities.toLocaleString();
+            document.getElementById('kpi-ratio').textContent = ratio;
+            document.getElementById('kpi-health').textContent = healthEvents.toLocaleString();
+        }
+
+        function getLastWeekData(data) {
+            if (data.length === 0) return [];
+            const dates = data.map(r => r.event_date).filter(Boolean);
+            const maxDate = new Date(Math.max(...dates));
+            const weekAgo = new Date(maxDate);
+            weekAgo.setDate(weekAgo.getDate() - 7);
+            return data.filter(r => r.event_date >= weekAgo && r.event_date <= maxDate);
+        }
+
+        function groupByGovernorate(data) {
+            const grouped = {};
+            data.forEach(row => {
+                const gov = row.admin1 || 'Unknown';
+                if (!grouped[gov]) {
+                    grouped[gov] = { events: 0, fatalities: 0, healthEvents: 0 };
+                }
+                grouped[gov].events++;
+                grouped[gov].fatalities += row.fatalities;
+                if (row.Health_event === 'YES') grouped[gov].healthEvents++;
+            });
+            return grouped;
+        }
+
+        function createSummaryTable(data, tableId) {
+            const table = document.getElementById(tableId);
+            const grouped = groupByGovernorate(data);
+            const sortedGovs = Object.keys(grouped).sort((a, b) => grouped[b].events - grouped[a].events);
+
+            let html = `<thead><tr><th>Governorate</th><th>Total Events</th><th>Total Fatalities</th><th>Fatalities/Event</th><th>Health Events</th></tr></thead><tbody>`;
+
+            sortedGovs.forEach(gov => {
+                const stats = grouped[gov];
+                const ratio = (stats.fatalities / stats.events).toFixed(2);
+                html += `<tr><td><strong>${gov}</strong></td><td>${stats.events.toLocaleString()}</td><td>${stats.fatalities.toLocaleString()}</td><td>${ratio}</td><td>${stats.healthEvents.toLocaleString()}</td></tr>`;
+            });
+
+            html += '</tbody>';
+            table.innerHTML = html;
+        }
+
+        function createGovernorateChart(data, chartId) {
+            const grouped = groupByGovernorate(data);
+            const sortedGovs = Object.keys(grouped).sort((a, b) => grouped[b].events - grouped[a].events).slice(0, 15);
+            const ctx = document.getElementById(chartId);
+            
+            if (charts[chartId]) charts[chartId].destroy();
+
+            charts[chartId] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sortedGovs,
+                    datasets: [
+                        {
+                            label: 'Events',
+                            data: sortedGovs.map(gov => grouped[gov].events),
+                            backgroundColor: 'rgba(42, 82, 152, 0.7)',
+                            borderColor: 'rgba(42, 82, 152, 1)',
+                            borderWidth: 2,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Fatalities',
+                            data: sortedGovs.map(gov => grouped[gov].fatalities),
+                            backgroundColor: 'rgba(231, 76, 60, 0.7)',
+                            borderColor: 'rgba(231, 76, 60, 1)',
+                            borderWidth: 2,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Fatality Rate',
+                            data: sortedGovs.map(gov => (grouped[gov].fatalities / grouped[gov].events).toFixed(2)),
+                            type: 'line',
+                            backgroundColor: 'rgba(46, 204, 113, 0.2)',
+                            borderColor: 'rgba(46, 204, 113, 1)',
+                            borderWidth: 3,
+                            yAxisID: 'y1',
+                            pointRadius: 5
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { position: 'top', labels: { font: { size: 12 }, padding: 15 } },
+                        tooltip: { backgroundColor: 'rgba(0, 0, 0, 0.8)', padding: 12 }
+                    },
+                    scales: {
+                        y: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Count' } },
+                        y1: { type: 'linear', display: true, position: 'right', title: { display: true, text: 'Fatality Rate' }, grid: { drawOnChartArea: false } },
+                        x: { ticks: { font: { size: 11 }, maxRotation: 45, minRotation: 45 } }
+                    }
+                }
+            });
+        }
+
+        function updateAllEventsByGovernorate() {
+            createSummaryTable(filteredData, 'table-all-events');
+            createGovernorateChart(filteredData, 'chart-all-events');
+        }
+
+        function updateLastWeekByGovernorate() {
+            const lastWeekData = getLastWeekData(filteredData);
+            createSummaryTable(lastWeekData, 'table-last-week');
+            createGovernorateChart(lastWeekData, 'chart-last-week');
+        }
+
+        function updateVACByGovernorate() {
+            const vacData = filteredData.filter(r => r.event_type === 'Violence against civilians');
+            createSummaryTable(vacData, 'table-vac');
+            createGovernorateChart(vacData, 'chart-vac');
+        }
+
+        function updateVACLastWeek() {
+            const vacData = filteredData.filter(r => r.event_type === 'Violence against civilians');
+            const lastWeekVAC = getLastWeekData(vacData);
+            createSummaryTable(lastWeekVAC, 'table-vac-week');
+            createGovernorateChart(lastWeekVAC, 'chart-vac-week');
+        }
+
+        function updateEventTypesChart() {
+            const eventTypes = {};
+            filteredData.forEach(row => {
+                const type = row.event_type || 'Unknown';
+                if (!eventTypes[type]) eventTypes[type] = { events: 0, fatalities: 0 };
+                eventTypes[type].events++;
+                eventTypes[type].fatalities += row.fatalities;
+            });
+
+            const sortedTypes = Object.keys(eventTypes).sort((a, b) => eventTypes[b].events - eventTypes[a].events);
+            const ctx = document.getElementById('chart-event-types');
+            
+            if (charts['chart-event-types']) charts['chart-event-types'].destroy();
+
+            charts['chart-event-types'] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sortedTypes,
+                    datasets: [
+                        { label: 'Events', data: sortedTypes.map(type => eventTypes[type].events), backgroundColor: 'rgba(52, 152, 219, 0.7)', borderColor: 'rgba(52, 152, 219, 1)', borderWidth: 2 },
+                        { label: 'Fatalities', data: sortedTypes.map(type => eventTypes[type].fatalities), backgroundColor: 'rgba(231, 76, 60, 0.7)', borderColor: 'rgba(231, 76, 60, 1)', borderWidth: 2 }
+                    ]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'top' }, tooltip: { backgroundColor: 'rgba(0, 0, 0, 0.8)', padding: 12 } },
+                    scales: { x: { title: { display: true, text: 'Count' } } }
+                }
+            });
+        }
+
+        function updateAirstrikesChart() {
+            const airstrikes = filteredData.filter(r => r.sub_event_type && (r.sub_event_type.toLowerCase().includes('air') || r.sub_event_type.toLowerCase().includes('drone')));
+            const weeklyData = {};
+            
+            airstrikes.forEach(row => {
+                if (!row.event_date) return;
+                const week = getWeekNumber(row.event_date);
+                const key = `${row.event_date.getFullYear()}-W${String(week).padStart(2, '0')}`;
+                if (!weeklyData[key]) weeklyData[key] = { events: 0, fatalities: 0 };
+                weeklyData[key].events++;
+                weeklyData[key].fatalities += row.fatalities;
+            });
+
+            const sortedWeeks = Object.keys(weeklyData).sort();
+            const ctx = document.getElementById('chart-airstrikes');
+            
+            if (charts['chart-airstrikes']) charts['chart-airstrikes'].destroy();
+
+            charts['chart-airstrikes'] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sortedWeeks,
+                    datasets: [
+                        { label: 'Events', data: sortedWeeks.map(week => weeklyData[week].events), backgroundColor: 'rgba(155, 89, 182, 0.7)', borderColor: 'rgba(155, 89, 182, 1)', borderWidth: 2, yAxisID: 'y' },
+                        { label: 'Fatalities', data: sortedWeeks.map(week => weeklyData[week].fatalities), type: 'line', backgroundColor: 'rgba(231, 76, 60, 0.2)', borderColor: 'rgba(231, 76, 60, 1)', borderWidth: 3, yAxisID: 'y1', pointRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'top' }, tooltip: { backgroundColor: 'rgba(0, 0, 0, 0.8)', padding: 12 } },
+                    scales: {
+                        y: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Events' } },
+                        y1: { type: 'linear', display: true, position: 'right', title: { display: true, text: 'Fatalities' }, grid: { drawOnChartArea: false } },
+                        x: { ticks: { font: { size: 10 }, maxRotation: 45, minRotation: 45 } }
+                    }
+                }
+            });
+        }
+
+        function updateMap() {
+            if (!map) {
+                map = L.map('map').setView([15.5527, 48.5164], 6);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap contributors',
+                    maxZoom: 18
+                }).addTo(map);
+            } else {
+                map.eachLayer(layer => {
+                    if (layer instanceof L.CircleMarker) map.removeLayer(layer);
+                });
+            }
+
+            const eventsWithFatalities = filteredData.filter(r => r.fatalities > 0 && r.latitude && r.longitude);
+            
+            eventsWithFatalities.forEach(event => {
+                const radius = Math.max(5, Math.min(20, Math.sqrt(event.fatalities) * 3));
+                const color = event.fatalities > 10 ? '#c0392b' : event.fatalities > 5 ? '#e67e22' : '#f39c12';
+                
+                L.circleMarker([event.latitude, event.longitude], {
+                    radius: radius,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 1,
+                    opacity: 1,
+                    fillOpacity: 0.7
+                }).bindPopup(`
+                    <strong>${event.location || 'Unknown location'}</strong><br>
+                    District: ${event.admin2 || 'N/A'}<br>
+                    Governorate: ${event.admin1 || 'N/A'}<br>
+                    Date: ${event.event_date ? event.event_date.toLocaleDateString() : 'N/A'}<br>
+                    Event Type: ${event.event_type || 'N/A'}<br>
+                    Fatalities: <strong>${event.fatalities}</strong><br>
+                    ${event.notes ? `<br><em>${event.notes.substring(0, 150)}...</em>` : ''}
+                `).addTo(map);
+            });
+        }
+
+        function getWeekNumber(date) {
+            const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+            const dayNum = d.getUTCDay() || 7;
+            d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+            const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+            return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+        }
+
+        function formatDate(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function exportFilteredData() {
+            const headers = ['event_id_cnty', 'event_date', 'admin1', 'admin2', 'event_type', 'sub_event_type', 'fatalities', 'latitude', 'longitude', 'Health_event', 'notes'];
+            let csv = headers.join(',') + '\n';
+            
+            filteredData.forEach(row => {
+                const values = headers.map(header => {
+                    let value = row[header];
+                    if (header === 'event_date' && value) value = formatDate(value);
+                    if (typeof value === 'string' && (value.includes(',') || value.includes('"'))) {
+                        value = '"' + value.replace(/"/g, '""') + '"';
+                    }
+                    return value || '';
+                });
+                csv += values.join(',') + '\n';
+            });
+
+            downloadFile(csv, 'yemen_conflict_data_filtered.csv', 'text/csv');
+        }
+
+        function downloadChart(chartId) {
+            const chart = charts[chartId];
+            if (!chart) return;
+            const url = chart.toBase64Image();
+            const link = document.createElement('a');
+            link.download = `${chartId}.png`;
+            link.href = url;
+            link.click();
+        }
+
+        function exportAllCharts() {
+            Object.keys(charts).forEach((chartId, index) => {
+                setTimeout(() => downloadChart(chartId), index * 200);
+            });
+        }
+
+        function downloadFile(content, fileName, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = fileName;
+            link.href = url;
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>
